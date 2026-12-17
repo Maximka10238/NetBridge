@@ -8,13 +8,14 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 
-class WifiDirectManager(context: Context) {
+class WifiDirectManager(private val context: Context) {
 
     private val manager: WifiP2pManager? =
         context.getSystemService(Context.WIFI_P2P_SERVICE) as? WifiP2pManager
     private val channel: WifiP2pManager.Channel? =
         manager?.initialize(context, Looper.getMainLooper(), null)
     private val handler = Handler(Looper.getMainLooper())
+    private val prefs = context.getSharedPreferences("netbridge_prefs", Context.MODE_PRIVATE)
 
     @SuppressLint("MissingPermission")
     fun startGroup(
@@ -29,7 +30,7 @@ class WifiDirectManager(context: Context) {
         }
 
         val generatedSsid = "DIRECT-NB-NetBridge"
-        val generatedPass = generatePassphrase()
+        val generatedPass = getOrCreatePassphrase()
 
         val listener = object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
@@ -92,6 +93,7 @@ class WifiDirectManager(context: Context) {
             val config = WifiP2pConfig.Builder()
                 .setNetworkName(ssid)
                 .setPassphrase(passphrase)
+                .setGroupOperatingBand(WifiP2pConfig.GROUP_OWNER_BAND_2GHZ)
                 .build()
             mgr.createGroup(ch, config, listener)
         } else {
@@ -145,9 +147,13 @@ class WifiDirectManager(context: Context) {
         })
     }
 
-    private fun generatePassphrase(): String {
+    private fun getOrCreatePassphrase(): String {
+        val saved = prefs.getString("wifi_direct_pass", null)
+        if (!saved.isNullOrBlank() && saved.length >= 8) return saved
         val chars = "abcdefghjkmnpqrstuvwxyz23456789"
-        return (1..10).map { chars.random() }.joinToString("")
+        val created = (1..10).map { chars.random() }.joinToString("")
+        prefs.edit().putString("wifi_direct_pass", created).apply()
+        return created
     }
 
     private fun mapP2pError(reason: Int): String = when (reason) {
