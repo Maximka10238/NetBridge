@@ -28,13 +28,11 @@ class WifiDirectManager(context: Context) {
             return
         }
 
-        mgr.createGroup(ch, object : WifiP2pManager.ActionListener {
         val generatedSsid = "DIRECT-NB-NetBridge"
         val generatedPass = generatePassphrase()
 
         val listener = object : WifiP2pManager.ActionListener {
             override fun onSuccess() {
-                fetchGroupInfo(mgr, ch, onSuccess, onError)
                 fetchGroupInfoWithRetry(
                     mgr = mgr,
                     ch = ch,
@@ -48,29 +46,10 @@ class WifiDirectManager(context: Context) {
 
             override fun onFailure(reason: Int) {
                 if (reason == WifiP2pManager.BUSY) {
-                    // Try reading existing group info or recreating after removeGroup
-                    mgr.requestGroupInfo(ch) { group ->
-                        if (group != null && !group.networkName.isNullOrBlank()) {
-                            onSuccess(
-                                group.networkName,
-                                group.passphrase ?: "",
-                                "192.168.49.1"
-                            )
-                        } else {
-                            mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
                     mgr.removeGroup(ch, object : WifiP2pManager.ActionListener {
                         override fun onSuccess() {
                             createGroupInternal(mgr, ch, generatedSsid, generatedPass, object : WifiP2pManager.ActionListener {
                                 override fun onSuccess() {
-                                    mgr.createGroup(ch, object : WifiP2pManager.ActionListener {
-                                        override fun onSuccess() {
-                                            fetchGroupInfo(mgr, ch, onSuccess, onError)
-                                        }
-
-                                        override fun onFailure(r: Int) {
-                                            onError(mapP2pError(r))
-                                        }
-                                    })
                                     fetchGroupInfoWithRetry(
                                         mgr = mgr,
                                         ch = ch,
@@ -83,12 +62,10 @@ class WifiDirectManager(context: Context) {
                                 }
 
                                 override fun onFailure(r: Int) {
-                                    onError(mapP2pError(reason))
                                     onError(mapP2pError(r))
                                 }
                             })
                         }
-                    }
 
                         override fun onFailure(r: Int) {
                             onError(mapP2pError(reason))
@@ -98,14 +75,12 @@ class WifiDirectManager(context: Context) {
                     onError(mapP2pError(reason))
                 }
             }
-        })
         }
 
         createGroupInternal(mgr, ch, generatedSsid, generatedPass, listener)
     }
 
     @SuppressLint("MissingPermission")
-    private fun fetchGroupInfo(
     private fun createGroupInternal(
         mgr: WifiP2pManager,
         ch: WifiP2pManager.Channel,
@@ -135,12 +110,6 @@ class WifiDirectManager(context: Context) {
         onError: (String) -> Unit
     ) {
         mgr.requestGroupInfo(ch) { group ->
-            if (group != null) {
-                onSuccess(
-                    group.networkName ?: "DIRECT-NetBridge",
-                    group.passphrase ?: "",
-                    "192.168.49.1"
-                )
             val ssid = group?.networkName?.takeIf { it.isNotBlank() }
             val pass = group?.passphrase?.takeIf { it.isNotBlank() }
 
@@ -161,7 +130,6 @@ class WifiDirectManager(context: Context) {
             } else if (fallbackPass.isNotEmpty()) {
                 onSuccess(ssid ?: fallbackSsid, fallbackPass, "192.168.49.1")
             } else {
-                onError("Не удалось получить параметры Wi-Fi Direct группы")
                 onError("Не удалось получить пароль Wi-Fi Direct группы")
             }
         }
